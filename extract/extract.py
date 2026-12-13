@@ -20,7 +20,11 @@ async def get_customer(conn):
             cur.description[2].name:customer[2],
             cur.description[3].name:customer[3]}
             for customer in customers]
-    return pd.DataFrame(results)
+        
+    df =  pd.DataFrame(results)
+    df.attrs["name"] = "customer dataframe"
+
+    return df
             
     
     
@@ -43,7 +47,10 @@ async def get_rental(conn):
             for rental in rentals
         ]
 
-    return pd.DataFrame(results)
+    df =  pd.DataFrame(results)
+    df.attrs["name"] = "rental dataframe"
+    
+    return df
             
 
 async def get_payment(conn):
@@ -66,7 +73,10 @@ async def get_payment(conn):
             for payment in payments
         ]
 
-    return pd.DataFrame(results)
+    df =  pd.DataFrame(results)
+    df.attrs["name"] = "payment dataframe"
+
+    return df
               
 
 
