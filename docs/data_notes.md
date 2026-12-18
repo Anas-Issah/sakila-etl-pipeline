@@ -1,0 +1,25 @@
+##EXTRACTED DATA PROFILING
+source: Sakila database. Profiled on December 18, 2026.
+
+## Payment dates do not overlap rental dates
+
+- **Observation:** Rentals run from May 2005 to February 2006, but payments run from February to May 2007.
+- **Evidence:** minimum and maximum dates from extracted payment and rental tables
+  - rental: Earliest: 2005-05-24 22:53:30, Latest: 2006-02-14 15:16:03
+  - payment: Earliest: 2007-02-14 21:21:59.996577, Latest: 2007-05-14 13:44:29.996577    
+- **Impact:** monthly revenue built from `payment_date` shows 2007 months, while rental activity is in 2005 to 2006. The two cannot be compared by date.
+- **Decision:** use `rental_date` for rental activity and `payment_date` for revenue timing, and do not infer one from the other. Payments link to rentals through `rental_id` (not extracted), not by date.
+
+## Zero-amount payments
+
+- **Observation:** 24 of 14,596 rows in `payment` have `amount = 0`.
+- **Evidence:** count of rows where `amount_cents == 0` in the extracted payment table.
+- **Impact:** totals are unaffected. Averages per payment are slightly lower than if they were excluded.
+- **Decision:** keep them. They are valid rows in the source, and the pipeline should not delete data without a business reason.
+
+## Amount conversion in payment
+
+- **Observation:** amount in payment is of type Decimal.
+- **Evidence:** type before conversion is 'Decimal', type after conversion  'int64'
+- **Decision:** 'amount' is converted directly from 'Decimal' to integer cents. The original column is replaced with the new integer cents column 'amount_cents'. **The function assumes there are no nulls in the amount column**.
+- **Impact:** integer cents are fast and it will help in avoiding rounding errors.

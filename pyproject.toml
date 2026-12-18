@@ -1,2 +1,5 @@
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+[too.rull.lint]
+ignore = ["EXE002"]
