@@ -19,7 +19,14 @@ source: Sakila database. Profiled on December 18, 2026.
 
 ## Amount conversion in payment
 
-- **Observation:** amount in payment is of type Decimal.
-- **Evidence:** type before conversion is 'Decimal', type after conversion  'int64'
-- **Decision:** 'amount' is converted directly from 'Decimal' to integer cents. The original column is replaced with the new integer cents column 'amount_cents'. **The function assumes there are no nulls in the amount column**.
+- **Observation:** `amount` in `payment` is of type `Decimal`.
+- **Evidence:** type before conversion is `Decimal`, type after conversion  `int64`.
+- **Decision:** `amount` is converted directly from `Decimal` to integer cents. The original column is replaced with the new integer cents column `amount_cents`. **The function assumes there are no nulls in the amount column**.
 - **Impact:** integer cents are fast and it will help in avoiding rounding errors.
+
+## Customers with no activity
+
+- **Observation:** all customers have at least one rental and payment activity
+- **Evidence:** select count of distinct customer ids in rental and payment tables sakila database all gives 599.
+- **Decision:** Used left join to combine customer,rental and payment dataframes on customer id. Added a `fillna(0)`  on `rental_count` and `total_paid_cents` to handle customers with no activity(although there is none).`rental_count` and `total_paid_cents` were converted to integer. A customer with no activity will have `last_rental_date` empty.Test data includes customers with no activity.
+- **Impact:** no effect on today's data as all customers have activity but test data successfully implements the decisions.
