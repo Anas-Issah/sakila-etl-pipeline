@@ -25,7 +25,29 @@ def test_amount_to_numeric():
     assert "amount" not in new_df.columns
     assert initial_columns == list(df.columns)
 
-def test_sum_dframe():
+
+def test_aggregate_dframe():
+    
+    payments = [
+            {"payment_id": 1, "customer_id": 1, "amount": Decimal("4.99"), "payment_date": "2026-12-01 10:16:00"},
+            {"payment_id": 2, "customer_id": 1, "amount": Decimal("2.99"), "payment_date": "2026-12-02 14:32:00"},
+            {"payment_id": 3, "customer_id": 1, "amount": Decimal("5.99"), "payment_date": "2026-12-03 09:07:00"},
+            {"payment_id": 4, "customer_id": 1, "amount": Decimal("3.99"), "payment_date": "2026-12-04 16:47:00"},
+            {"payment_id": 5, "customer_id": 2, "amount": Decimal("4.99"), "payment_date": "2026-12-05 11:22:00"},
+            {"payment_id": 6, "customer_id": 2, "amount": Decimal("6.99"), "payment_date": "2026-12-06 18:12:00"},
+            {"payment_id": 7, "customer_id": 2, "amount": Decimal("2.99"), "payment_date": "2026-12-07 13:52:00"},
+            {"payment_id": 8, "customer_id": 3, "amount": Decimal("4.99"), "payment_date": "2026-12-08 15:27:00"},
+            {"payment_id": 9, "customer_id": 3, "amount": Decimal("3.99"), "payment_date": "2026-12-09 12:02:00"},
+            {"payment_id": 10, "customer_id": 3, "amount": Decimal("5.99"), "payment_date": "2026-12-10 17:42:00"},
+        ]
+
+    df = pd.DataFrame(payments)
+    df_integer_cents = amount_to_numeric(df,"amount")
+
+    assert pd.api.types.is_integer_dtype(df_integer_cents["amount_cents"].dtype)
+
+
+def test_join_dframes():
 
     customers = [
 
