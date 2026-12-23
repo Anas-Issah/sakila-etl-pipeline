@@ -30,3 +30,12 @@ source: Sakila database. Profiled on December 18, 2026.
 - **Evidence:** select count of distinct customer ids in rental and payment tables sakila database all gives 599.
 - **Decision:** Used left join to combine customer,rental and payment dataframes on customer id. Added a `fillna(0)`  on `rental_count` and `total_paid_cents` to handle customers with no activity(although there is none).`rental_count` and `total_paid_cents` were converted to integer. A customer with no activity will have `last_rental_date` empty.Test data includes customers with no activity.
 - **Impact:** no effect on today's data as all customers have activity but test data successfully implements the decisions.
+
+##  Idempotent load into customer_summary
+
+- **Observation:** running the pipeline [N] times leaves `sakila_analytics.customer_summary` with [599] rows, not [599 * N]
+- **Evidence:**
+  - row count after run 1: 599, after run 2: 599.
+  - after I set one customer's `rental_count` to 0 in `psql` and re-ran the pipeline, the row was corrected.
+- **Decision:** `customer_id` is the primary key, and row are written with `INSERT .... ON CONFLICT (customer_id) DO UPDATE`, so an existing customer is updated and not inserted again.The table is created with `CREATE TABLE IF NOW EXISTS`, allowing a safe repeat. Rows are inserted using `exucutemany`, so insertion is done in batches.
+- **Impact:** the pipeline can be re-run after failure.
