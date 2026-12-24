@@ -1,12 +1,10 @@
 import asyncio
 import os
-import pandas as pd
-import numpy as np
 
 from configuration.config import DatabaseManager
 from extract.extract import get_customer, get_payment, get_rental
+from load.load import upsert_summary
 from transformation.transform import aggregate_dframe, amount_to_numeric, join_dframes
-from load.load import upsert_summary, convert_val
 
 
 async def main():

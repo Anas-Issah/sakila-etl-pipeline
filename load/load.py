@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 
+
 async def create_sakila_analytics_table(conn):
 
     query = "CREATE TABLE IF NOT EXISTS customer_summary (" \
@@ -32,10 +33,6 @@ def to_list_of_tuples(df:pd.DataFrame):
 
     cols = df.columns
 
-    rows =  [
-         row for row in df[cols].itertuples(index=False, name=None)
-            ]
-
     return [
         tuple(convert_val(v) for v in row)
         for row in df[cols].itertuples(index=False, name=None)
@@ -44,6 +41,7 @@ def to_list_of_tuples(df:pd.DataFrame):
 async def upsert_summary(conn,df,rows_per_chunk=100):
 
     await create_sakila_analytics_table(conn=conn)
+    df = df.replace({np.nan: None, pd.NA: None})
 
     if df.empty:
         return
@@ -59,6 +57,7 @@ async def upsert_summary(conn,df,rows_per_chunk=100):
             last_name = EXCLUDED.last_name,
             email = EXCLUDED.email,
             rental_count = EXCLUDED.rental_count,
+            last_rental_date = EXCLUDED.last_rental_date,
             total_paid_cents = EXCLUDED.total_paid_cents
             """
     async with conn.cursor() as cur:
