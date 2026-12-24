@@ -1,11 +1,14 @@
+import logging
 from decimal import ROUND_HALF_UP, Decimal
 
+logger = logging.getLogger(__name__)
 
-def amount_to_numeric(dframe, column):
+def amount_to_numeric(df, column):
 
-    dframe = dframe.copy()
-    dframe["amount_cents"] = (
-        dframe[column]
+    df_copy  = df.copy()
+    
+    df_copy["amount_cents"] = (
+        df_copy[column]
         .map(
             lambda d: int(
                 (d * Decimal(100)).quantize(Decimal(1), rounding=ROUND_HALF_UP)
@@ -14,31 +17,40 @@ def amount_to_numeric(dframe, column):
         .astype("int64")
     )
 
-    dframe = dframe.drop(columns=[column])
+    df_copy = df_copy.drop(columns=[column])
 
-    return dframe
+    return df_copy
 
 
-def aggregate_dframe(dframe,agg_col:str,agg_details:dict):
+def aggregate_dframe(df,agg_col:str,agg_details:dict):
 
   
-    agg_dframe = dframe.groupby(agg_col,as_index=False).agg(**agg_details)
+    agg_df = df.groupby(agg_col,as_index=False).agg(**agg_details)
 
-    return agg_dframe
+    if df.attrs["name"]:
+        agg_df.attrs["name"] = df.attrs["name"]
+
+    return agg_df
 
 
-def join_dframes(dframe,na_cols:list,merge_df_and_params):
+def join_dframes(df,na_cols:list,merge_df_and_params):
 
-    summation_dframe = dframe.merge(merge_df_and_params[0]["dframe"],on=merge_df_and_params[0]["on"],
+    summation_df = df.merge(merge_df_and_params[0]["df"],on=merge_df_and_params[0]["on"],
                                     how=merge_df_and_params[0]["how"])
                       
     if len(merge_df_and_params) > 1:
         for n in range(1,len(merge_df_and_params)):
-            for df in merge_df_and_params[1:]:
-                summation_dframe = summation_dframe.merge(merge_df_and_params[n]["dframe"],
+            for dframe in merge_df_and_params[1:]:
+                summation_df = summation_df.merge(merge_df_and_params[n]["df"],
                                                     on=merge_df_and_params[n]["on"],
                                                     how=merge_df_and_params[n]["how"])
         
-    summation_dframe[na_cols] = summation_dframe[na_cols].fillna(0).astype(int)
+    summation_df[na_cols] = summation_df[na_cols].fillna(0).astype(int)
 
-    return summation_dframe
+    dfs = [df.attrs["name"]]
+
+    for d in merge_df_and_params:
+        dfs.append(d["df"].attrs["name"])
+
+    logger.info(f"{len(merge_df_and_params) + 1} dataframes joined - {dfs}")
+    return summation_df

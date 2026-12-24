@@ -1,5 +1,8 @@
+import logging
+
 import pandas as pd
 
+logger = logging.getLogger(__name__)
 
 async def get_customer(conn):
 
@@ -23,6 +26,9 @@ async def get_customer(conn):
 
     df = pd.DataFrame(results)
     df.attrs["name"] = "customer dataframe"
+
+    num_row = len(results)
+    logger.info(f"EXtracted {num_row} rows from customer")
 
     return df
 
@@ -49,6 +55,9 @@ async def get_rental(conn):
 
     df = pd.DataFrame(results)
     df.attrs["name"] = "rental dataframe"
+    
+    num_row = len(results)
+    logger.info(f"EXtracted {num_row} rows from rental")
 
     return df
 
@@ -76,5 +85,8 @@ async def get_payment(conn):
 
     df = pd.DataFrame(results)
     df.attrs["name"] = "payment dataframe"
+
+    num_row = len(results)
+    logger.info(f"EXtracted {num_row} rows from payment")
 
     return df

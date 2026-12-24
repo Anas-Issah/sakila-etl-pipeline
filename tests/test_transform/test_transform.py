@@ -102,8 +102,8 @@ def test_join_dframes():
     rental_agg_df = aggregate_dframe(rentals_df,"customer_id",rental_agg_details)
     payment_agg_df = aggregate_dframe(payment_integer_cents,"customer_id",payment_agg_details)
 
-    dframes_to_join = [{"dframe":rental_agg_df,"on":"customer_id","how":"left"},
-                        {"dframe":payment_agg_df,"on":"customer_id","how":"left"}]
+    dframes_to_join = [{"df":rental_agg_df,"on":"customer_id","how":"left"},
+                        {"df":payment_agg_df,"on":"customer_id","how":"left"}]
     
     na_cols = ["rental_count","total_paid_cents"]
     summation_df = join_dframes(customer_df,na_cols,dframes_to_join)

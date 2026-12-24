@@ -1,13 +1,23 @@
 import asyncio
+import logging
 import os
+import time
 
 from configuration.config import DatabaseManager
 from extract.extract import get_customer, get_payment, get_rental
 from load.load import upsert_summary
 from transformation.transform import aggregate_dframe, amount_to_numeric, join_dframes
 
+format = """
+        %(asctime)s %(levelname)s %(name)s: %(message)s
+"""
+
+logging.basicConfig(level=logging.INFO,format=format)
+logger = logging.getLogger(__name__)
 
 async def main():
+
+    
     source = os.getenv("SOURCE_DB_NAME")
     destination = os.getenv("ANALYTICS_DB_NAME")
 
@@ -23,18 +33,25 @@ async def main():
 
         async with source_db_conn as conn:
 
-            #create data frames
+            #create dataframes
+            start_extrat = time.perf_counter()
+
+            logger.info("Starting extraction")
             customer_df = await get_customer(conn)
             rental_df = await get_rental(conn)
             payment_df = await get_payment(conn)
 
+            logger.info("Extraction finished in %.2fs",time.perf_counter() - start_extrat)
+
             # close source database
             await source_db.close_database()
 
+
+            start_transform = time.perf_counter()
+
+            logger.info("Starting transformation")
             # convert amount integer cents
             payment_df_int_cents = amount_to_numeric(payment_df, "amount")
-
-            
         
             # rental and payment dataframe parameters for aggragation
             rental_agg_details = {"rental_count":("rental_id","count"),
@@ -47,8 +64,8 @@ async def main():
             payment_agg_df = aggregate_dframe(payment_df_int_cents,"customer_id",payment_agg_details)
 
             #list of dictionaries of dataframes and their merge parameters
-            dframes_to_join = [{"dframe":rental_agg_df,"on":"customer_id","how":"left"},
-                               {"dframe":payment_agg_df,"on":"customer_id","how":"left"}]
+            dframes_to_join = [{"df":rental_agg_df,"on":"customer_id","how":"left"},
+                               {"df":payment_agg_df,"on":"customer_id","how":"left"}]
 
             # list of columns to for NaNs and fill with 0s
             na_cols = ["rental_count","total_paid_cents"]
@@ -56,13 +73,19 @@ async def main():
             #join dataframes
             summation_df = join_dframes(customer_df,na_cols,dframes_to_join)
 
+            logger.info("Transformation finished in %.2fs", time.perf_counter() - start_transform)
+
+
         # connect to destination db
         await destination_db.init_database()
         destination_db_conn = destination_db.get_db()
 
+        start_load = time.perf_counter()
+        logger.info("Starting loading")
         async with destination_db_conn as conn:
             await upsert_summary(conn,summation_df,100)
 
+        logger.info("Loading finished in %.2fs", time.perf_counter() - start_load)
 
     finally:
         await destination_db.close_database()
