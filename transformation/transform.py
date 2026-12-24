@@ -53,4 +53,6 @@ def join_dframes(df,na_cols:list,merge_df_and_params):
         dfs.append(d["df"].attrs["name"])
 
     logger.info(f"{len(merge_df_and_params) + 1} dataframes joined - {dfs}")
+    logger.info(f"Number of rows after join:{summation_df.iloc[:,1].count()}")
+    
     return summation_df

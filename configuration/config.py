@@ -4,27 +4,40 @@ from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from psycopg_pool import AsyncConnectionPool
 
-load_dotenv()
+from exceptions.database_exception import (
+    DatabaseInitializationError,
+    WrongEnvironmentVariableName,
+)
 
+load_dotenv()
 
 class DatabaseManager:
     def __init__(self, db_name):
         self.pool: AsyncConnectionPool | None = None
         self.db_name = db_name
+        self.env_variables = {}
 
     async def init_database(self):
 
-        DB_HOST = os.getenv("DB_HOST")
-        DB_PASSWORD = os.getenv("DB_PASSWORD")
-        DB_USER = os.getenv("DB_USER")
-        DB_PORT = os.getenv("DB_PORT")
+        DB_HOST = os.getenv("DB_HOST",None)
+        DB_PASSWORD = os.getenv("DB_PASSWORD",None)
+        DB_USER = os.getenv("DB_USER",None)
+        DB_PORT = os.getenv("DB_PORT",None)
+    
+        self.env_variables = {"DB_HOST":DB_HOST,"DB_PASSWORD":DB_PASSWORD,
+                              "DB_USER":DB_USER,"DB_PORT":DB_PORT,"DB_NAME":self.db_name}
+
+        if None in self.env_variables.values():
+                        for key in self.env_variables:
+                            if self.env_variables[key] == None:
+                                raise WrongEnvironmentVariableName(f"Wrong environment variable name:{key}") 
 
         self.pool = AsyncConnectionPool(
-            f"dbname={self.db_name} user={DB_USER} host={DB_HOST} password={DB_PASSWORD} port={DB_PORT}",
-            min_size=5,
-            max_size=10,
-            open=False,
-        )
+                f"dbname={self.db_name} user={DB_USER} host={DB_HOST} password={DB_PASSWORD} port={DB_PORT}",
+                min_size=5,
+                max_size=10,
+                open=False,
+            )
 
         await self.pool.open()
 
@@ -35,7 +48,7 @@ class DatabaseManager:
     @asynccontextmanager
     async def get_db(self):
         if self.pool is None:
-            raise RuntimeError("Database pool is not initialized")
-
+            raise DatabaseInitializationError("Database pool is not initialized")
+        
         async with self.pool.connection() as conn:
             yield conn

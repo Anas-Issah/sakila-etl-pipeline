@@ -28,7 +28,7 @@ async def get_customer(conn):
     df.attrs["name"] = "customer dataframe"
 
     num_row = len(results)
-    logger.info(f"EXtracted {num_row} rows from customer")
+    logger.info(f"Extracted {num_row} rows from customer")
 
     return df
 
@@ -57,7 +57,7 @@ async def get_rental(conn):
     df.attrs["name"] = "rental dataframe"
     
     num_row = len(results)
-    logger.info(f"EXtracted {num_row} rows from rental")
+    logger.info(f"Extracted {num_row} rows from rental")
 
     return df
 
@@ -87,6 +87,6 @@ async def get_payment(conn):
     df.attrs["name"] = "payment dataframe"
 
     num_row = len(results)
-    logger.info(f"EXtracted {num_row} rows from payment")
+    logger.info(f"Extracted {num_row} rows from payment")
 
     return df

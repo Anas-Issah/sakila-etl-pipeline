@@ -1,7 +1,9 @@
+import logging
+
 import numpy as np
 import pandas as pd
 
-
+logger = logging.getLogger(__name__)
 async def create_sakila_analytics_table(conn):
 
     query = "CREATE TABLE IF NOT EXISTS customer_summary (" \
@@ -60,7 +62,12 @@ async def upsert_summary(conn,df,rows_per_chunk=100):
             last_rental_date = EXCLUDED.last_rental_date,
             total_paid_cents = EXCLUDED.total_paid_cents
             """
+    num_rows = 0
     async with conn.cursor() as cur:
         for i in range(0,len(records),rows_per_chunk):
-            await cur.executemany(query,records[i : i + rows_per_chunk])
+            rows_insert = records[i: i + rows_per_chunk]
+            num_rows += len(rows_insert)
+            await cur.executemany(query,rows_insert)
+
+    logger.info(f"Number of rows upserted: {num_rows}")
    

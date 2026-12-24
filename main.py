@@ -18,18 +18,18 @@ logger = logging.getLogger(__name__)
 async def main():
 
     
-    source = os.getenv("SOURCE_DB_NAME")
-    destination = os.getenv("ANALYTICS_DB_NAME")
 
-    source_db = DatabaseManager(source)
-    await source_db.init_database()
-    source_db_conn = source_db.get_db()  
-
-    destination_db = DatabaseManager(destination)
     
 
     try:
-        
+        logger.info("Starting pipeline")
+        source = os.getenv("SOURCE_DB_NAME")
+
+        source_db = DatabaseManager(source)
+        destination_db = None
+        await source_db.init_database()
+        source_db_conn = source_db.get_db()  
+
 
         async with source_db_conn as conn:
 
@@ -46,9 +46,41 @@ async def main():
             # close source database
             await source_db.close_database()
 
+            # profiling
+            dfs = [customer_df, rental_df, payment_df]
+
+            logger.info("Starting profiling")
+            for df in dfs:
+                logger.info("="* 10 + f" Profiling {df.attrs["name"]}"  + "=" * 10)
+                cols = df.columns
+                msg = ""
+                for col in cols:
+                    msg += f"    {col} = {df[col].isnull().sum()}"
+
+                logger.info(f"Number of NULLs: {msg}")
+
+                if df.attrs["name"] in ["rental dataframe","payment dataframe"]:
+                    if df.attrs["name"] == "rental dataframe":
+                        logger.info(f"Number of duplicates:{df.duplicated(subset=["rental_id"]).sum()}")
+                        logger.info(f"First rental: {df["rental_date"].min()}")
+                        logger.info(f"Last rental: {df["rental_date"].max()}")
+                        
+                    else:
+                        logger.info(f"Number of duplicates:{df.duplicated(subset=["payment_id"]).sum()}")
+                        logger.info(f"First payment: {df["payment_date"].min()}")
+                        logger.info(f"Last payment: {df["payment_date"].max()}")
+                        logger.info(f"Smallest amount: {df["amount"].min()}")
+                        logger.info(f"Largest amount: {df["amount"].max()}")
+                        logger.info(f"Payments where amount is zero: {df[df["amount"] == 0].count().iloc[0]}")
+                else:
+                    logger.info(f"Number of duplicates:{df.duplicated(subset=["customer_id"]).sum()}")
+
+                shape = (df.shape)
+                logger.info(f"Number of rows: {shape[0]}")
+                logger.info(f"Number of columns: {shape[1]}")
+            logger.info("Profiling complete")
 
             start_transform = time.perf_counter()
-
             logger.info("Starting transformation")
             # convert amount integer cents
             payment_df_int_cents = amount_to_numeric(payment_df, "amount")
@@ -77,6 +109,8 @@ async def main():
 
 
         # connect to destination db
+        destination = os.getenv("ANALYTICS_DB_NAME")
+        destination_db = DatabaseManager(destination)
         await destination_db.init_database()
         destination_db_conn = destination_db.get_db()
 
@@ -86,9 +120,14 @@ async def main():
             await upsert_summary(conn,summation_df,100)
 
         logger.info("Loading finished in %.2fs", time.perf_counter() - start_load)
+        logger.info("Pipeline finished")
 
+    except:
+        logger.error("Error: Pipeline failed")
+        raise
     finally:
-        await destination_db.close_database()
+        if destination_db:
+            await destination_db.close_database()
     
          
 
