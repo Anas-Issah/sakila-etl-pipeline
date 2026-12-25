@@ -7,6 +7,7 @@ from configuration.config import DatabaseManager
 from extract.extract import get_customer, get_payment, get_rental
 from load.load import upsert_summary
 from transformation.transform import aggregate_dframe, amount_to_numeric, join_dframes
+from quality.data_quality import input_check
 
 format = """
         %(asctime)s %(levelname)s %(name)s: %(message)s
@@ -50,34 +51,7 @@ async def main():
             dfs = [customer_df, rental_df, payment_df]
 
             logger.info("Starting profiling")
-            for df in dfs:
-                logger.info("="* 10 + f" Profiling {df.attrs["name"]}"  + "=" * 10)
-                cols = df.columns
-                msg = ""
-                for col in cols:
-                    msg += f"    {col} = {df[col].isnull().sum()}"
-
-                logger.info(f"Number of NULLs: {msg}")
-
-                if df.attrs["name"] in ["rental dataframe","payment dataframe"]:
-                    if df.attrs["name"] == "rental dataframe":
-                        logger.info(f"Number of duplicates:{df.duplicated(subset=["rental_id"]).sum()}")
-                        logger.info(f"First rental: {df["rental_date"].min()}")
-                        logger.info(f"Last rental: {df["rental_date"].max()}")
-                        
-                    else:
-                        logger.info(f"Number of duplicates:{df.duplicated(subset=["payment_id"]).sum()}")
-                        logger.info(f"First payment: {df["payment_date"].min()}")
-                        logger.info(f"Last payment: {df["payment_date"].max()}")
-                        logger.info(f"Smallest amount: {df["amount"].min()}")
-                        logger.info(f"Largest amount: {df["amount"].max()}")
-                        logger.info(f"Payments where amount is zero: {df[df["amount"] == 0].count().iloc[0]}")
-                else:
-                    logger.info(f"Number of duplicates:{df.duplicated(subset=["customer_id"]).sum()}")
-
-                shape = (df.shape)
-                logger.info(f"Number of rows: {shape[0]}")
-                logger.info(f"Number of columns: {shape[1]}")
+            input_check(dfs)
             logger.info("Profiling complete")
 
             start_transform = time.perf_counter()
