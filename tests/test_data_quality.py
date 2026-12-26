@@ -1,10 +1,12 @@
+import logging
 from decimal import Decimal
+
 import pandas as pd
 import pytest
-import logging
 
-from quality.data_quality import input_check
 from exceptions.data_quality_exceptions import DataQualityError
+from quality.data_quality import input_check, output_check
+from transformation.transform import aggregate_dframe, amount_to_numeric
 
 customers = [
 
@@ -68,8 +70,45 @@ payments= [
         {"payment_id": 10, "customer_id": 3, "amount": Decimal("5.99"), "payment_date": "2026-12-10 17:42:00"},
     ]
 
+totals_err = [
+    {"customer_id":1,"first_name":"Daniel","last_name":"Verna","email":"denielverna@eg.com",
+        "rental_count":4,"last_rental_date":"2026-12-04 16:45:00","payment_count":4,
+        "last_payment_date":"2026-12-04 16:47:00","total_paid_cents":1796},
+
+    {"customer_id":2,"first_name":"John","last_name":"Zuma","email":"johnzuma@eg.com",
+     "rental_count":2,"last_rental_date":"2026-12-07 13:50:00","payment_count":3,
+    "last_payment_date":"2026-12-07 13:52:00","total_paid_cents":1497},
+
+    {"customer_id":3,"first_name":"Fati","last_name":"Umar","email":"fatiumar@eg.com",
+     "rental_count":2,"last_rental_date":"2026-12-09 12:00:00","payment_count":3,
+             "last_payment_date":"2026-12-10 17:42:00","total_paid_cents":798},
+
+    {"customer_id":4,"first_name":"Addo","last_name":"Barima","email":"addobarima@eg.com",
+     "rental_count":1,"last_rental_date":"2026-12-10 17:40:00","payment_count":0,
+             "last_payment_date":"","total_paid_cents":0},
+]
+
+totals = [
+    {"customer_id":1,"first_name":"Daniel","last_name":"Verna","email":"denielverna@eg.com",
+        "rental_count":4,"last_rental_date":"2026-12-04 16:45:00","payment_count":4,
+        "last_payment_date":"2026-12-04 16:47:00","total_paid_cents":1796},
+
+    {"customer_id":2,"first_name":"John","last_name":"Zuma","email":"johnzuma@eg.com",
+     "rental_count":2,"last_rental_date":"2026-12-07 13:50:00","payment_count":3,
+    "last_payment_date":"2026-12-07 13:52:00","total_paid_cents":1497},
+
+    {"customer_id":3,"first_name":"Fati","last_name":"Umar","email":"fatiumar@eg.com",
+     "rental_count":2,"last_rental_date":"2026-12-09 12:00:00","payment_count":3,
+             "last_payment_date":"2026-12-10 17:42:00","total_paid_cents":1497},
+
+    {"customer_id":4,"first_name":"Addo","last_name":"Barima","email":"addobarima@eg.com",
+     "rental_count":1,"last_rental_date":"2026-12-10 17:40:00","payment_count":0,
+             "last_payment_date":"","total_paid_cents":0},
+]
 
 
+totals_err_df = pd.DataFrame(totals_err)
+totals_df = pd.DataFrame(totals)
 
 customer_df =pd.DataFrame(customers)
 customer_df.attrs["name"] = "customer dataframe"
@@ -89,13 +128,36 @@ rental_err_df.attrs["name"] = "rental dataframe"
 dfs_err = [customer_df,rental_err_df,payment_err_df]
 dfs_pass = [customer_df,rental_df,payment_df]
 
+payment_df_int_cents = amount_to_numeric(payment_df,"amount")
+
+# rental and payment dataframe parameters for aggragation
+rental_agg_details = {"rental_count":("rental_id","count"),
+                        "last_rental_date":("rental_date","max")}
+
+payment_agg_details = {"total_paid_cents":("amount_cents","sum")}
+
+#create aggregate dataframe
+rental_agg_df = aggregate_dframe(rental_df,"customer_id",rental_agg_details)
+payment_agg_df = aggregate_dframe(payment_df_int_cents,"customer_id",payment_agg_details)
+
+
 def test__input_check_error(caplog):
-    with caplog.at_level(logging.ERROR):
-        with pytest.raises(DataQualityError,match="7"):
-            input_check(dfs_err)
+    with caplog.at_level(logging.ERROR), pytest.raises(DataQualityError,match="7"):
+        input_check(dfs_err)
 
     assert any("Number of duplicates" in r.getMessage() for r in caplog.records)
 
 
-def test_inpu_check_pass():
+def test_input_check_pass():
     input_check(dfs_pass)
+
+
+def test_output_check_err(caplog):
+
+    with caplog.at_level(logging.ERROR), pytest.raises(DataQualityError):
+        output_check(totals_err_df,[customer_df,rental_agg_df,payment_agg_df])
+
+    assert any("total amount" in r.getMessage() for r in caplog.records)
+
+def test_output_check_pass():
+    output_check(totals_df,[customer_df,rental_agg_df,payment_agg_df])

@@ -6,8 +6,8 @@ import time
 from configuration.config import DatabaseManager
 from extract.extract import get_customer, get_payment, get_rental
 from load.load import upsert_summary
+from quality.data_quality import input_check, output_check
 from transformation.transform import aggregate_dframe, amount_to_numeric, join_dframes
-from quality.data_quality import input_check
 
 format = """
         %(asctime)s %(levelname)s %(name)s: %(message)s
@@ -77,9 +77,14 @@ async def main():
             na_cols = ["rental_count","total_paid_cents"]
 
             #join dataframes
-            summation_df = join_dframes(customer_df,na_cols,dframes_to_join)
+            totals_df = join_dframes(customer_df,na_cols,dframes_to_join)
 
             logger.info("Transformation finished in %.2fs", time.perf_counter() - start_transform)
+
+        # reconcile dataframes
+        logger.info("Starting reconciliatioin")
+    
+        output_check(totals_df,[customer_df,rental_agg_df,payment_agg_df])
 
 
         # connect to destination db
@@ -91,7 +96,7 @@ async def main():
         start_load = time.perf_counter()
         logger.info("Starting loading")
         async with destination_db_conn as conn:
-            await upsert_summary(conn,summation_df,100)
+            await upsert_summary(conn,totals_df,100)
 
         logger.info("Loading finished in %.2fs", time.perf_counter() - start_load)
         logger.info("Pipeline finished")
@@ -102,7 +107,6 @@ async def main():
     finally:
         if destination_db:
             await destination_db.close_database()
-    
          
 
 if __name__ == "__main__":

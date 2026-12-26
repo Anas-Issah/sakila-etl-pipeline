@@ -78,3 +78,34 @@ def input_check(dfs:list):
             
     if err_msg != "":
         raise DataQualityError(err_msg)
+
+
+def output_check(totals_df,dfs:list):
+
+    err_msg = ""
+
+    for df in dfs:
+        
+        if df.attrs["name"] == "customer dataframe" and (totals_df["customer_id"].count() 
+                                                         != df["customer_id"].count()):
+                msg = "customer count in totals dont match customer count in customer."
+                err_msg += msg + "\n"
+                logger.error(msg)
+
+        elif df.attrs["name"] == "rentals dataframe" and (totals_df["rental_count"].sum() != 
+                                                          df["rental_id"].count()):
+                msg = "rental count in totals dont match rental count in rental."
+                err_msg += msg + "\n"
+                logger.error(msg)
+
+        elif df.attrs["name"] == "payment dataframe" and (totals_df["total_paid_cents"].sum()
+                                                           != df["total_paid_cents"].sum()):
+                msg = "total amount in totals dont match total amount in payment."
+                err_msg += msg + "\n"
+                logger.error(msg)
+   
+    if err_msg != "":
+        raise DataQualityError(err_msg)
+    else:
+        logger.info("Reconciliation passed!")
+        
