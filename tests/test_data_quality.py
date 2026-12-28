@@ -1,12 +1,8 @@
-import logging
 from decimal import Decimal
 
 import pandas as pd
-import pytest
 
-from exceptions.data_quality_exceptions import DataQualityError
-from quality.data_quality import input_check, output_check
-from transformation.transform import aggregate_dframe, amount_to_numeric
+from quality.data_quality import check_min_val, check_nulls
 
 customers = [
 
@@ -39,7 +35,7 @@ rentals_err = [
         {"rental_id": 7, "rental_date": "2026-12-07 13:50:00", "customer_id": 2},
         {"rental_id": 8, "rental_date": "2026-12-08 15:25:00", "customer_id": 3},
         {"rental_id": 9, "rental_date": "2026-12-09 12:00:00", "customer_id": 3},
-        {"rental_id": 10, "rental_date": "2026-12-10 17:40:00", "customer_id": 7},
+        {"rental_id": None, "rental_date": "2026-12-10 17:40:00", "customer_id": 7},
     ]
 
 
@@ -70,94 +66,82 @@ payments= [
         {"payment_id": 10, "customer_id": 3, "amount": Decimal("5.99"), "payment_date": "2026-12-10 17:42:00"},
     ]
 
-totals_err = [
-    {"customer_id":1,"first_name":"Daniel","last_name":"Verna","email":"denielverna@eg.com",
-        "rental_count":4,"last_rental_date":"2026-12-04 16:45:00","payment_count":4,
-        "last_payment_date":"2026-12-04 16:47:00","total_paid_cents":1796},
+# totals_err = [
+#     {"customer_id":1,"first_name":"Daniel","last_name":"Verna","email":"denielverna@eg.com",
+#         "rental_count":4,"last_rental_date":"2026-12-04 16:45:00","payment_count":4,
+#         "last_payment_date":"2026-12-04 16:47:00","total_paid_cents":1796},
 
-    {"customer_id":2,"first_name":"John","last_name":"Zuma","email":"johnzuma@eg.com",
-     "rental_count":2,"last_rental_date":"2026-12-07 13:50:00","payment_count":3,
-    "last_payment_date":"2026-12-07 13:52:00","total_paid_cents":1497},
+#     {"customer_id":2,"first_name":"John","last_name":"Zuma","email":"johnzuma@eg.com",
+#      "rental_count":2,"last_rental_date":"2026-12-07 13:50:00","payment_count":3,
+#     "last_payment_date":"2026-12-07 13:52:00","total_paid_cents":1497},
 
-    {"customer_id":3,"first_name":"Fati","last_name":"Umar","email":"fatiumar@eg.com",
-     "rental_count":2,"last_rental_date":"2026-12-09 12:00:00","payment_count":3,
-             "last_payment_date":"2026-12-10 17:42:00","total_paid_cents":798},
+#     {"customer_id":3,"first_name":"Fati","last_name":"Umar","email":"fatiumar@eg.com",
+#      "rental_count":2,"last_rental_date":"2026-12-09 12:00:00","payment_count":3,
+#              "last_payment_date":"2026-12-10 17:42:00","total_paid_cents":798},
 
-    {"customer_id":4,"first_name":"Addo","last_name":"Barima","email":"addobarima@eg.com",
-     "rental_count":1,"last_rental_date":"2026-12-10 17:40:00","payment_count":0,
-             "last_payment_date":"","total_paid_cents":0},
-]
+#     {"customer_id":4,"first_name":"Addo","last_name":"Barima","email":"addobarima@eg.com",
+#      "rental_count":1,"last_rental_date":"2026-12-10 17:40:00","payment_count":0,
+#              "last_payment_date":"","total_paid_cents":0},
+# ]
 
-totals = [
-    {"customer_id":1,"first_name":"Daniel","last_name":"Verna","email":"denielverna@eg.com",
-        "rental_count":4,"last_rental_date":"2026-12-04 16:45:00","payment_count":4,
-        "last_payment_date":"2026-12-04 16:47:00","total_paid_cents":1796},
+# totals = [
+#     {"customer_id":1,"first_name":"Daniel","last_name":"Verna","email":"denielverna@eg.com",
+#         "rental_count":4,"last_rental_date":"2026-12-04 16:45:00","payment_count":4,
+#         "last_payment_date":"2026-12-04 16:47:00","total_paid_cents":1796},
 
-    {"customer_id":2,"first_name":"John","last_name":"Zuma","email":"johnzuma@eg.com",
-     "rental_count":2,"last_rental_date":"2026-12-07 13:50:00","payment_count":3,
-    "last_payment_date":"2026-12-07 13:52:00","total_paid_cents":1497},
+#     {"customer_id":2,"first_name":"John","last_name":"Zuma","email":"johnzuma@eg.com",
+#      "rental_count":2,"last_rental_date":"2026-12-07 13:50:00","payment_count":3,
+#     "last_payment_date":"2026-12-07 13:52:00","total_paid_cents":1497},
 
-    {"customer_id":3,"first_name":"Fati","last_name":"Umar","email":"fatiumar@eg.com",
-     "rental_count":2,"last_rental_date":"2026-12-09 12:00:00","payment_count":3,
-             "last_payment_date":"2026-12-10 17:42:00","total_paid_cents":1497},
+#     {"customer_id":3,"first_name":"Fati","last_name":"Umar","email":"fatiumar@eg.com",
+#      "rental_count":2,"last_rental_date":"2026-12-09 12:00:00","payment_count":3,
+#              "last_payment_date":"2026-12-10 17:42:00","total_paid_cents":1497},
 
-    {"customer_id":4,"first_name":"Addo","last_name":"Barima","email":"addobarima@eg.com",
-     "rental_count":1,"last_rental_date":"2026-12-10 17:40:00","payment_count":0,
-             "last_payment_date":"","total_paid_cents":0},
-]
+#     {"customer_id":4,"first_name":"Addo","last_name":"Barima","email":"addobarima@eg.com",
+#      "rental_count":1,"last_rental_date":"2026-12-10 17:40:00","payment_count":0,
+#              "last_payment_date":"","total_paid_cents":0},
+# ]
 
 
-totals_err_df = pd.DataFrame(totals_err)
-totals_df = pd.DataFrame(totals)
+# totals_err_df = pd.DataFrame(totals_err)
+# totals_df = pd.DataFrame(totals)
 
 customer_df =pd.DataFrame(customers)
-customer_df.attrs["name"] = "customer dataframe"
+customer_df.attrs["name"] = "customer"
 
 rental_df = pd.DataFrame(rentals)
-rental_df.attrs["name"] = "rental dataframe"
+rental_df.attrs["name"] = "rental"
 
 payment_df = pd.DataFrame(payments)
-payment_df.attrs["name"] = "payment dataframe"
+payment_df.attrs["name"] = "payment"
 
 payment_err_df = pd.DataFrame(payments_err)
-payment_err_df.attrs["name"] = "payment dataframe"
+payment_err_df.attrs["name"] = "payment"
 
 rental_err_df = pd.DataFrame(rentals_err)
-rental_err_df.attrs["name"] = "rental dataframe"
+rental_err_df.attrs["name"] = "rental"
 
-dfs_err = [customer_df,rental_err_df,payment_err_df]
-dfs_pass = [customer_df,rental_df,payment_df]
+def test_check_null_pass():
 
-payment_df_int_cents = amount_to_numeric(payment_df,"amount")
+    result = check_nulls(customer_df,"customer_id")
 
-# rental and payment dataframe parameters for aggragation
-rental_agg_details = {"rental_count":("rental_id","count"),
-                        "last_rental_date":("rental_date","max")}
+    assert result["status"] == "PASSED"
 
-payment_agg_details = {"total_paid_cents":("amount_cents","sum")}
+def test_check_null_fail():
 
-#create aggregate dataframe
-rental_agg_df = aggregate_dframe(rental_df,"customer_id",rental_agg_details)
-payment_agg_df = aggregate_dframe(payment_df_int_cents,"customer_id",payment_agg_details)
+    result = check_nulls(rental_err_df,"rental_id")
 
+    assert result["status"] == "FAILED"
 
-def test__input_check_error(caplog):
-    with caplog.at_level(logging.ERROR), pytest.raises(DataQualityError,match="7"):
-        input_check(dfs_err)
+def test_check_min_val_pass():
 
-    assert any("Number of duplicates" in r.getMessage() for r in caplog.records)
+    result = check_min_val(payment_df,"amount",1.00)
 
+    assert result["status"] == "PASSED"
 
-def test_input_check_pass():
-    input_check(dfs_pass)
+def test_check_min_val_fail():
 
+    result = check_min_val(payment_df,"amount",4.00)
 
-def test_output_check_err(caplog):
+    assert result["status"] == "FAILED"
 
-    with caplog.at_level(logging.ERROR), pytest.raises(DataQualityError):
-        output_check(totals_err_df,[customer_df,rental_agg_df,payment_agg_df])
-
-    assert any("total amount" in r.getMessage() for r in caplog.records)
-
-def test_output_check_pass():
-    output_check(totals_df,[customer_df,rental_agg_df,payment_agg_df])

@@ -4,108 +4,185 @@ from exceptions.data_quality_exceptions import DataQualityError
 
 logger = logging.getLogger(__name__)
 
-def input_check(dfs:list):
 
-    err_msg = ""
+def not_empty(df):
 
-    for df in dfs:
-
-        if df.attrs["name"] == "customer dataframe":
-            customer_ids = df["customer_id"].values
-
-        logger.info("="* 10 + f" Profiling {df.attrs["name"]}"  + "=" * 10)
-        cols = df.columns
-        null_msg = ""
-
-        for col in cols:
-
-            null_msg += f"    {col} = {df[col].isnull().sum()}"
-
-        logger.info(f"Number of NULLs: {null_msg}")
-
-        if df.attrs["name"] in ["rental dataframe","payment dataframe"]:
-            if df.attrs["name"] == "rental dataframe":
-                rental_customer_ids = set(df["customer_id"].tolist())
-                
-                num_duplicates = df.duplicated(subset=["rental_id"]).sum()
-                if num_duplicates > 0:
-                    err_msg += f"Number of duplicates:{df.attrs["name"]} - {num_duplicates}\n"
-                    logger.error(f"Number of duplicates:{num_duplicates}")
-         
-                logger.info(f"First rental: {df["rental_date"].min()}")
-                logger.info(f"Last rental: {df["rental_date"].max()}")
-                
-            else:
-                payment_customer_ids = set(df["customer_id"].tolist())
-                num_duplicates = df.duplicated(subset=["payment_id"]).sum()
-                if num_duplicates > 0:
-                    err_msg += f"Number of duplicates:{df.attrs["name"]} - {num_duplicates}\n"
-                    logger.error(f"Number of duplicates:{num_duplicates}")
-        
-                logger.info(f"First payment: {df["payment_date"].min()}")
-                logger.info(f"Last payment: {df["payment_date"].max()}")
-
-                min_amount = df["amount"].min()
-                if min_amount < 0:
-                    err_msg += f"{df.attrs["name"]} contains a negative amount"
-                    logger.error(f"{df.attrs["name"]} contains a negative amount")
-
-                logger.info(f"Smallest amount: {df["amount"].min()}")
-                logger.info(f"Largest amount: {df["amount"].max()}")
-
-                num_zero = df[df["amount"] == 0].count().iloc[0]
-                if num_zero > 0:
-                    logger.warning(f"Payments where amount is zero: {num_zero}")
-
-        else:
-            num_duplicates = df.duplicated(subset=["customer_id"]).sum()
-            if num_duplicates > 0:
-                err_msg += f"Number of duplicates:{df.attrs["name"]} - {num_duplicates}\n"
-                logger.error(f"Number of duplicates:{num_duplicates}")
     
-
-        shape = (df.shape)
-        logger.info(f"Number of rows: {shape[0]}")
-        logger.info(f"Number of columns: {shape[1]}")
-
-    for r_id in rental_customer_ids:
-        if r_id not in customer_ids:
-            err_msg += f"customer id {r_id} in rental not referenced in customer"
-
-    for id in payment_customer_ids:
-        if id not in customer_ids:
-            err_msg += f"customer id {id} rental not referenced in customer"
-            
-    if err_msg != "":
-        raise DataQualityError(err_msg)
-
-
-def output_check(totals_df,dfs:list):
-
-    err_msg = ""
-
-    for df in dfs:
-        
-        if df.attrs["name"] == "customer dataframe" and (totals_df["customer_id"].count() 
-                                                         != df["customer_id"].count()):
-                msg = "customer count in totals dont match customer count in customer."
-                err_msg += msg + "\n"
-                logger.error(msg)
-
-        elif df.attrs["name"] == "rentals dataframe" and (totals_df["rental_count"].sum() != 
-                                                          df["rental_id"].count()):
-                msg = "rental count in totals dont match rental count in rental."
-                err_msg += msg + "\n"
-                logger.error(msg)
-
-        elif df.attrs["name"] == "payment dataframe" and (totals_df["total_paid_cents"].sum()
-                                                           != df["total_paid_cents"].sum()):
-                msg = "total amount in totals dont match total amount in payment."
-                err_msg += msg + "\n"
-                logger.error(msg)
-   
-    if err_msg != "":
-        raise DataQualityError(err_msg)
+    if not df.empty:
+        details = df.shape
+        return {
+            "status":"PASSED","level":"INFO","check":"empty","table":df.attrs["name"],
+            "details":f"PASSED {df.attrs["name"]} number of rows({details[0]}) number of column({details[1]})"
+        }
     else:
-        logger.info("Reconciliation passed!")
+        logger.info(df.empty)
+        return {
+            "status":"FAILED","level":"ERROR","check":"empty","table":df.attrs["name"],
+                                    "details":f"FAILED {df.attrs["name"]} is empty"
+        }
+
+def check_nulls(df,col):
+
+    num_rows = df[col].isnull().sum() 
+
+    if num_rows >= 1:
         
+        return {
+            "status":"FAILED","level":"ERROR","check":"nulls","table":df.attrs["name"],"column":col,
+                        "details":f"FAILED {df.attrs["name"]} {col}({num_rows} null(s))"
+        }
+    else:
+   
+        return {
+            "status":"PASSED","level":"INFO","check":"nulls","table":df.attrs["name"],
+                        "details":f"PASSED {df.attrs["name"]} {col}({num_rows} null(s))"
+        }
+
+def check_unique(df,col):
+
+    num_dups = df.duplicated(subset=[col]).sum()
+    if num_dups >= 1:
+        return {
+            "status":"FAILED","level":"ERROR","check":"unique","table":df.attrs["name"],"column":col,
+                        "details":f"FAILED {df.attrs["name"]} {col}({num_dups} duplicate(s))"
+        }
+    else:
+        return {
+            "status":"PASSED","level":"INFO","check":"unique","table":df.attrs["name"],
+                        "details":f"PASSED {df.attrs["name"]} {col}({num_dups} duplicate(s))"
+        }
+
+def check_min_val(df,col,lim):
+
+    min_val = df[col].min() 
+    if min_val >= lim:
+        return {
+            "status":"PASSED","level":"INFO","check":"min value","table":df.attrs["name"],
+                        "details":f"PASSED {df.attrs["name"]} {col}({min_val} as minimum value)"
+        }
+    else:
+        return {
+            "status":"FAILED","level":"ERROR","check":"min value","table":df.attrs["name"],"column":col,
+                        "details":f"FAILED {df.attrs["name"]} {col}({min_val} as minimum value)"
+        }
+def check_val_count(df,col,val,threshold):
+
+    val_count = df[df[col] == 0].count().iloc[0]
+  
+    if val <= threshold:
+        return {
+            "status":"PASSED","level":"WARNING","check":f"{col} count","table":df.attrs["name"],
+            "details":f"{val_count} {df.attrs["name"]}s have {col} {val} (accepted, see data_notes.md)"
+        }
+    else:
+        return  {
+            "status":"FAILED","level":"ERROR","check":f"{col} count","table":df.attrs["name"],"column":col,
+            "details":f"{df.attrs["name"]} {col} have {val_count} {val}s"
+        }
+
+def check_referenced_col(parent,child,col):
+
+    parent_vals = parent[col].values
+    child_vals = (child[col].tolist())
+    non_referenced_vals = []
+
+    for val in child_vals:
+        if val not in parent_vals:
+            non_referenced_vals.append(val)
+
+    if not non_referenced_vals:
+        return {
+            "status":"PASSED","level":"INFO","check":"reference","table":(child.attrs["name"]),
+                "details":f"PASSED all values in {child.attrs["name"]} ({col})" + 
+                 f" are present in {parent.attrs["name"]} ({col})"
+        }
+    else:
+        
+        return {
+            "status":"FAILED","level":"ERROR","check":"reference","table":(child.attrs["name"]),
+            "column":col,
+            "details":f"FAILED {len(non_referenced_vals)} in {child.attrs["name"]} "+
+                f"({col}) is/are not present in {parent.attrs["name"]} ({col})"
+        }
+
+def check_totals_sum(df_first,df_second,col_first,col_second):
+
+    sum_first = df_first[col_first].sum() 
+    sum_second = df_second[col_second].sum()
+    
+    if sum_first != sum_second:
+        return {
+            "status":"FAILED","level":"ERROR","check":"totals",
+            "table":f"{df_first.attrs["name"]} {col_first} vs {df_second.attrs["name"]} {col_second}",
+            "details":f"FAILED {df_first.attrs["name"]} ({col_first}) {sum_first} != " +
+                    f" {df_second.attrs["name"]} ({col_second}) {sum_second} (difference {abs(sum_first - sum_second)})"
+        }
+    else:
+     
+        return {
+                    "status":"PASSED","level":"INFO","check":"totals",
+                    "table":f"{df_first.attrs["name"]} {col_first} vs {df_second.attrs["name"]} {col_second}",
+                    "details":f"PASSED {df_first.attrs["name"]} ({col_first}) {sum_first} = " +
+                    f" {df_second.attrs["name"]} ({col_second}) {sum_second} "
+                }
+
+def check_total_count(df_first,df_second,col_first,col_second):
+    
+    count_first = df_first[col_first].count() 
+    count_second = df_second[col_second].count()
+    
+    if count_first != count_second:
+        return {
+            "status":"FAILED","level":"ERROR","check":"totals",
+            "table":f"{df_first.attrs["name"]} {col_first} vs {df_second.attrs["name"]} {col_second}",
+            "details":f"ERROR FAILED {df_first.attrs["name"]} ({col_first}) {count_first} != " +
+            f" {df_second.attrs["name"]} ({col_second}) {count_second} (difference{abs(count_first - count_second)})"
+        }
+    else:
+        
+        return {
+                    "status":"PASSED","level":"INFO","check":"totals",
+                    "table":f"{df_first.attrs["name"]} {col_first} vs {df_second.attrs["name"]} {col_second}",
+                    "details":f"PASSED {df_first.attrs["name"]} ({col_first}) {count_first} = " +
+                    f" {df_second.attrs["name"]} ({col_second}) {count_second} "
+                }
+
+
+def checks_runner(checks:list):
+
+    failed_checks = []
+    passed_checks_count = 0
+    warnings_count = 0
+ 
+    for name, run_check in checks:
+        try:
+            results = run_check()
+            if results["status"] == "PASSED":
+
+                passed_checks_count += 1
+                if results["level"] == "INFO":
+                    logger.info(f"{results["details"]}")
+                else:
+                    warnings_count += 1
+                    logger.warning(results["details"])
+            else:
+                try:
+                    col = results["column"]
+                except KeyError:
+                    col = ""
+
+                failed_checks.append(results["table"] + f" {col}")
+                logger.error(results["details"])
+
+        except Exception as exc: # noqa: BLE001 - checks returns status
+            logger.error(f"FAIL {name} -> {exc}")
+
+    if failed_checks:
+        logger.info(
+        f"Checks completed: {passed_checks_count} passed, {len(failed_checks)} failed, {warnings_count} warnings"
+        )
+        raise DataQualityError(f"{len(failed_checks)} check(s) failed: {','.join(failed_checks)}.")
+    else:
+        logger.info(
+        f"Checks completed: {passed_checks_count} passed, {len(failed_checks)} failed, {warnings_count} warnings"
+            )

@@ -2,11 +2,12 @@ import asyncio
 import logging
 import os
 import time
+from functools import partial
 
+import quality.data_quality as dq
 from configuration.config import DatabaseManager
 from extract.extract import get_customer, get_payment, get_rental
 from load.load import upsert_summary
-from quality.data_quality import input_check, output_check
 from transformation.transform import aggregate_dframe, amount_to_numeric, join_dframes
 
 format = """
@@ -42,6 +43,7 @@ async def main():
             rental_df = await get_rental(conn)
             payment_df = await get_payment(conn)
 
+          
             logger.info("Extraction finished in %.2fs",time.perf_counter() - start_extrat)
 
             # close source database
@@ -50,9 +52,36 @@ async def main():
             # profiling
             dfs = [customer_df, rental_df, payment_df]
 
-            logger.info("Starting profiling")
-            input_check(dfs)
-            logger.info("Profiling complete")
+            logger.info("Checking extracted tables")
+            checks = []
+
+            for df in dfs:
+                
+                cols = df.columns
+                for col in cols:
+                    checks.append((df.attrs["name"],partial(dq.check_nulls,df,col)))
+
+                if df.attrs["name"] in ["rental","payment"] and "payment_id" in cols:
+                    checks.append((df.attrs["name"],partial(dq.check_unique,df,"payment_id")))
+                    checks.append((df.attrs["name"],partial(dq.check_min_val,df,"amount",0)))
+                    checks.append(("reference",partial(dq.check_referenced_col,customer_df,payment_df,"customer_id")))
+                    checks.append(("amount count",partial(dq.check_val_count,df,"amount",0,50)))
+
+                elif df.attrs["name"] in ["rental","payment"] and "rental_id" in cols:
+                    checks.append((df.attrs["name"],partial(dq.check_unique,df,"rental_id")))
+                    checks.append(("reference",partial(dq.check_referenced_col,customer_df,rental_df,"customer_id")))
+                    
+
+                else:
+                    checks.append((df.attrs["name"],partial(dq.check_unique,df,"customer_id")))
+
+
+                checks.append((df.attrs["name"],partial(dq.not_empty,df)))
+
+
+            dq.checks_runner(checks)
+
+            logger.info("Checking complete")
 
             start_transform = time.perf_counter()
             logger.info("Starting transformation")
@@ -81,10 +110,22 @@ async def main():
 
             logger.info("Transformation finished in %.2fs", time.perf_counter() - start_transform)
 
+            totals_df.loc[totals_df.index[1], "total_paid_cents"] = 0
+            
         # reconcile dataframes
-        logger.info("Starting reconciliatioin")
-    
-        output_check(totals_df,[customer_df,rental_agg_df,payment_agg_df])
+        logger.info("Checking aggregated tables")
+
+        checks = [
+            ("totals_rental",partial(dq.check_totals_sum,totals_df,rental_agg_df,"rental_count","rental_count")),
+            ("totals_payment",
+             partial(dq.check_totals_sum,totals_df,payment_df_int_cents,"total_paid_cents","amount_cents")),
+             ("totals_customer",partial(dq.check_total_count,totals_df,customer_df,"customer_id","customer_id"))
+        ]
+
+        dq.checks_runner(checks)
+
+        logger.info("Aggregate tables checks complete")
+
 
 
         # connect to destination db

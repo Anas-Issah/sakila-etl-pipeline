@@ -39,3 +39,10 @@ source: Sakila database. Profiled on December 18, 2026.
   - after I set one customer's `rental_count` to 0 in `psql` and re-ran the pipeline, the row was corrected.
 - **Decision:** `customer_id` is the primary key, and row are written with `INSERT .... ON CONFLICT (customer_id) DO UPDATE`, so an existing customer is updated and not inserted again.The table is created with `CREATE TABLE IF NOW EXISTS`, allowing a safe repeat. Rows are inserted using `exucutemany`, so insertion is done in batches.
 - **Impact:** the pipeline can be re-run after failure.
+
+## Reconciliation before loading
+
+- **Observation:** number of customers, number of customer total rentals and sum of total_cents_paid after aggregation and joining matches totals of data extracted from base table.
+- **Evidence:** `totals_df["customer_id"].count() != df["customer_id"].count()`,`totals_df["rental_count"].sum() != df["rental_id"].count()`, and `totals_df["total_paid_cents"].sum() != df["total_paid_cents"].sum()` all passed.
+- **Decision:** all reconciliation checks are runned together and then raises a `DataQualityError` when any fails listing all failed checks.
+- **Impact:** all failed checks are logged together allowing efficient debugging.
