@@ -46,3 +46,37 @@ source: Sakila database. Profiled on December 18, 2026.
 - **Evidence:** `totals_df["customer_id"].count() != df["customer_id"].count()`,`totals_df["rental_count"].sum() != df["rental_id"].count()`, and `totals_df["total_paid_cents"].sum() != df["total_paid_cents"].sum()` all passed.
 - **Decision:** all reconciliation checks are runned together and then raises a `DataQualityError` when any fails listing all failed checks.
 - **Impact:** all failed checks are logged together allowing efficient debugging.
+## Data quality checks
+
+- **Observation:** an earlier version of the pipeline only printed profiling numbers to the log. One of them, the payment duplicate count, was wrong (14,596 instead of 0), and the pipeline still loaded the data. A number in a log protects nothing unless the pipeline acts on it.
+- **Evidence:** I corrupted the data on purpose and each run stopped before bad data could be loaded.
+  - A duplicated `payment_id` (14,597 rows, 1 duplicate) stopped the run before the transform.
+  - A rental with an unknown `customer_id` (16,045 rows) stopped the run before the transform.
+  - A payment with an unknown `customer_id` (14,597 rows) stopped the run before the transform.
+  - A changed summary total (`total_paid_cents` 6,122,826 against 6,131,204) stopped the run before the load.
+- **Decision:** the pipeline runs two groups of checks and stops between groups, not inside one.
+  - Input checks run after extract and before transform.
+  - Output checks (reconciliations) run after transform and before load.
+  - Every check in a group runs, then one `DataQualityError` lists all the failures, so one run shows every problem.
+  - A check that crashes counts as a failure, so a broken check can never be skipped silently.
+  - A failed warning-level check is logged but never stops the run.
+- **Impact:** nothing that fails an error-level check reaches `sakila_analytics`. The cost is that a new kind of bad data needs a new check before the pipeline will catch it.
+
+### Checks and severities
+
+| Check | Applies to | Severity | Why |
+| --- | --- | --- | --- |
+| No nulls | every column of customer, rental and payment | Error | nulls break the conversion and the joins |
+| Unique id | `customer_id`, `rental_id`, `payment_id` | Error | duplicate keys multiply rows in the join |
+| Not empty | customer, rental, payment | Error | an empty extract means the source or the query is broken (the row and column counts are logged for reference; only "not empty" is enforced) |
+| Value exists in customer | `customer_id` in rental and in payment | Error | the join starts from customer, so orphan rows would vanish silently |
+| Minimum value | `payment.amount >= 0` | Error | a negative payment is wrong |
+| Zero-value count | payments with `amount = 0` | Warning at 50 or fewer, Error above 50 | valid source rows that I decided to keep (24 today); a sudden jump past 50 would mean the accepted situation has changed |
+| Totals match | `rental_count` against rental rows, `total_paid_cents` against payment cents, summary rows against customers | Error | proves the join neither duplicated nor lost rows |
+
+A check that passes with a warning counts as passed, so `21 passed with 1 warning(s)` means 20 clean passes and 1 warned check.
+
+### Known gaps
+
+- The orphan check and the reconciliation checks have no unit tests yet.
+- After the load, the destination totals are checked by hand in `psql`. The pipeline reports the number of rows upserted but does not compare the loaded table with the source.

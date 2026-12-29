@@ -1,3 +1,2 @@
-
 class DataQualityError(Exception):
     pass

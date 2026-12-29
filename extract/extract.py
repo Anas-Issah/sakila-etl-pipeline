@@ -4,6 +4,7 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+
 async def get_customer(conn):
 
     query = "SELECT customer_id, first_name,last_name,email FROM customer "
@@ -55,7 +56,7 @@ async def get_rental(conn):
 
     df = pd.DataFrame(results)
     df.attrs["name"] = "rental"
-    
+
     num_row = len(results)
     logger.info(f"Extracted {num_row} rows from rental")
 
