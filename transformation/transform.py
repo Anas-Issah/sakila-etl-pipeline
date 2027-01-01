@@ -62,3 +62,36 @@ def join_dframes(df, na_cols: list, merge_df_and_params):
 
     totals_df.attrs["name"] = "totals"
     return totals_df
+
+
+def drop_col(df,col:str):
+
+    try:
+        df = df.drop(columns=col)
+
+    except KeyError:
+        logger.exception(f"KeyError: {df.attrs["name"]} ({col})")
+        raise 
+
+
+def collect_affected_customer_ids(
+        customer_df,
+        rental_df,
+        payment_df
+):
+
+    customer_ids : set[int] = set()
+
+    for df in (customer_df,rental_df,payment_df):
+        if  df.empty:
+            logger.info("Empty dataframe: %s",df.attrs.get("name","unknown"))
+            continue
+
+        if "customer_id" not in df.columns:
+            raise ValueError(f"customer_id missing from {df.attrs.get("name","unknown")}")
+
+        series = df["customer_id"].dropna()
+        for value in series:
+            customer_ids.add(int(value))
+
+    return sorted(customer_ids)

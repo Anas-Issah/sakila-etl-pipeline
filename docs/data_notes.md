@@ -46,6 +46,7 @@ source: Sakila database. Profiled on December 18, 2026.
 - **Evidence:** `totals_df["customer_id"].count() != df["customer_id"].count()`,`totals_df["rental_count"].sum() != df["rental_id"].count()`, and `totals_df["total_paid_cents"].sum() != df["total_paid_cents"].sum()` all passed.
 - **Decision:** all reconciliation checks are runned together and then raises a `DataQualityError` when any fails listing all failed checks.
 - **Impact:** all failed checks are logged together allowing efficient debugging.
+
 ## Data quality checks
 
 - **Observation:** an earlier version of the pipeline only printed profiling numbers to the log. One of them, the payment duplicate count, was wrong (14,596 instead of 0), and the pipeline still loaded the data. A number in a log protects nothing unless the pipeline acts on it.

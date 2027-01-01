@@ -2,9 +2,11 @@ import logging
 
 import numpy as np
 import pandas as pd
+from psycopg import sql
 
 logger = logging.getLogger(__name__)
 
+ALLOWED_TABLES = {"customer","rental","payment"}
 
 async def create_sakila_analytics_table(conn):
 
@@ -22,6 +24,34 @@ async def create_sakila_analytics_table(conn):
 
     async with conn.cursor() as cur:
         await cur.execute(query)
+
+async def create_watermark_table(table_name:str,col_type:str,conn):
+
+    if table_name not in ALLOWED_TABLES:
+        raise ValueError(f"Unsupported table name: {table_name}")
+
+    col_types = {
+                "TIMESTAMP":sql.SQL("TIMESTAMP"),"TIMESTAMPTZ": sql.SQL("TIMESTAMPTZ"),
+                 "VARCHAR":sql.SQL("VARCHAR"),"INTEGER":sql.SQL("INTEGER")
+                 }
+
+    if col_type.upper() not in col_types:
+        raise ValueError(f"Unsupported column type: {col_type}")
+    
+    watermark_table_name = sql.Identifier(f"{table_name}_watermark")
+    watermark_type = col_types[col_type.upper()]
+
+    query = sql.SQL("""
+            CREATE TABLE IF NOT EXISTS {table}(
+            source_table VARCHAR(50) PRIMARY KEY,
+            watermark {dtype} NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """).format(table=watermark_table_name,dtype=watermark_type)
+
+    async with conn.cursor() as cur:
+        await cur.execute(query)
+    
 
 
 def convert_val(val):
@@ -76,3 +106,21 @@ async def upsert_summary(conn, df, rows_per_chunk=100):
             await cur.executemany(query, rows_insert)
 
     logger.info(f"Number of rows upserted: {num_rows}")
+
+async def write_watermark(conn,table_name,watermark):
+
+    if table_name not in ALLOWED_TABLES:
+        raise ValueError(f"Unsupported table: {table_name}")
+
+    watermark_table = sql.Identifier(f"{table_name}_watermark")
+    query = sql.SQL("""
+    INSERT INTO {table}(source_table,watermark) VALUES(%s, %s) 
+    ON CONFLICT(source_table) DO UPDATE 
+    SET
+    watermark = EXCLUDED.watermark
+""").format(table=watermark_table)
+
+    async with conn.cursor() as cur:
+        await cur.execute(query,(table_name,watermark))
+    
+    logger.info(f"Watermark inserted for {table_name}: {watermark}")
